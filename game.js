@@ -2,6 +2,7 @@ const canvas = document.getElementById('game-canvas');
 const ctx = canvas.getContext('2d');
 const scoreElement = document.getElementById('score-value');
 const statusElement = document.getElementById('status-message');
+const healthElement = document.getElementById('health-value');
 
 let width, height;
 let lastTime = 0;
@@ -9,6 +10,11 @@ let score = 0;
 
 // Game State
 let gameActive = true;
+let cityHealth = 100;
+let screenShake = 0;
+
+// Audio
+let audioCtx = null;
 const players = {}; // cid -> Player
 const turrets = []; 
 const projectiles = [];
@@ -125,8 +131,73 @@ function handleInput(payload) {
     if (player.angle < -Math.PI) player.angle = -Math.PI;
     
     if ((input === 'button_a' || input === 'button_b' || input === 'button_x' || input === 'button_y') && isPressed) {
-        fireProjectile(player);
+        if (!audioCtx) {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+
+        if (!gameActive) {
+            // Restart game
+            cityHealth = 100;
+            screenShake = 0;
+            score = 0;
+            healthElement.innerText = cityHealth;
+            scoreElement.innerText = score;
+            projectiles.length = 0;
+            enemies.length = 0;
+            particles.length = 0;
+            gameActive = true;
+            statusElement.classList.add('hidden');
+        } else {
+            fireProjectile(player);
+        }
     }
+}
+
+function playShootSound() {
+    if (!audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(440, audioCtx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(110, audioCtx.currentTime + 0.1);
+
+    gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.1);
+}
+
+function playExplosionSound() {
+    if (!audioCtx) return;
+    const bufferSize = audioCtx.sampleRate * 0.5; // 0.5 seconds of noise
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+        data[i] = Math.random() * 2 - 1;
+    }
+
+    const noiseSource = audioCtx.createBufferSource();
+    noiseSource.buffer = buffer;
+
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1000, audioCtx.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.5);
+
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+
+    noiseSource.connect(filter);
+    filter.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    noiseSource.start();
 }
 
 function fireProjectile(player) {
@@ -134,6 +205,8 @@ function fireProjectile(player) {
     if (now - player.lastFireTime < 150) return; // Fire rate limit
     player.lastFireTime = now;
     
+    playShootSound();
+
     const speed = 15;
     projectiles.push({
         x: player.x + Math.cos(player.angle) * 30, // fire from tip of barrel
@@ -150,10 +223,10 @@ function getRandomNeonColor() {
     return colors[Math.floor(Math.random() * colors.length)];
 }
 
-function spawnEnemy() {
+function spawnEnemy(speedMult = 1) {
     const x = Math.random() * width;
     const y = -50;
-    const speed = 1 + Math.random() * 2; // slow falling
+    const speed = (1 + Math.random() * 2) * speedMult; // slow falling initially
     enemies.push({
         x: x,
         y: y,
@@ -165,6 +238,7 @@ function spawnEnemy() {
 }
 
 function spawnExplosion(x, y, color) {
+    playExplosionSound();
     for (let i = 0; i < 20; i++) {
         const angle = Math.random() * Math.PI * 2;
         const speed = Math.random() * 5 + 2;
@@ -181,9 +255,13 @@ function spawnExplosion(x, y, color) {
 }
 
 function update(dt) {
-    // Enemy Spawning
-    if (Math.random() < 0.02) { // roughly 1.2 per second at 60fps
-        spawnEnemy();
+    if (screenShake > 0) screenShake--;
+
+    // Enemy Spawning - Scale difficulty based on score
+    const spawnProbability = 0.02 + (score / 100000); // Increases roughly by 0.01 per 1000 score
+    if (Math.random() < spawnProbability) {
+        const speedMult = 1 + (score / 5000);
+        spawnEnemy(speedMult);
     }
 
     // Update projectiles
@@ -207,9 +285,16 @@ function update(dt) {
         if (e.y > height - 100) {
             spawnExplosion(e.x, e.y, '#ff0055');
             enemies.splice(i, 1);
-            // Deduct score or handle game over logic
-            score = Math.max(0, score - 50);
-            scoreElement.innerText = score;
+
+            cityHealth = Math.max(0, cityHealth - 10);
+            healthElement.innerText = cityHealth;
+            screenShake = 20; // Trigger screen shake
+
+            if (cityHealth <= 0) {
+                gameActive = false;
+                statusElement.innerText = "GAME OVER - PRESS ANY BUTTON TO RESTART";
+                statusElement.classList.remove('hidden');
+            }
             continue;
         }
     }
@@ -298,6 +383,14 @@ function drawBackground() {
 }
 
 function render() {
+    ctx.save();
+
+    if (screenShake > 0) {
+        const dx = (Math.random() - 0.5) * screenShake;
+        const dy = (Math.random() - 0.5) * screenShake;
+        ctx.translate(dx, dy);
+    }
+
     drawBackground();
     
     // Render Players (Turrets)
@@ -382,6 +475,8 @@ function render() {
         ctx.fill();
         ctx.globalAlpha = 1;
     });
+
+    ctx.restore();
 }
 
 function gameLoop(timestamp) {
