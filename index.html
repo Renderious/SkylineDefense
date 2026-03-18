@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Skyline Defense</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="ui-layer">
+        <div id="score-board">SCORE: <span id="score-value">0</span></div>
+        <div id="status-message">WAITING FOR PLAYERS...</div>
+    </div>
+    <canvas id="game-canvas"></canvas>
+    
+    <!-- Game Hub SDK. We load from localhost:3000 assuming the hub runs there. -->
+    <script src="http://localhost:3000/client-sdk/game-link.js"></script>
+    <script src="game.js"></script>
+</body>
+</html>
