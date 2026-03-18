@@ -45,11 +45,25 @@ body, html {
     justify-content: space-between;
 }
 
+#top-bar {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+}
+
 #score-board {
     font-size: 2rem;
     font-weight: bold;
     color: var(--neon-blue);
     text-shadow: 0 0 10px var(--neon-blue), 0 0 20px var(--neon-blue);
+    letter-spacing: 2px;
+}
+
+#health-board {
+    font-size: 2rem;
+    font-weight: bold;
+    color: var(--neon-pink);
+    text-shadow: 0 0 10px var(--neon-pink), 0 0 20px var(--neon-pink);
     letter-spacing: 2px;
 }
 
